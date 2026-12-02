@@ -862,3 +862,15 @@ Seluruh kasus uji API diotomatisasi pada `api/tests/api.integration.test.ts` (me
 | **TC-12** | Keamanan Refresh Token | NFR-01 | Lakukan `POST /auth/refresh`, lalu pakai ulang `refresh_token` lama yang sudah dicabut | Refresh pertama `200`; reuse token lama ditolak `401` (`TOKEN_REUSED`) dan mencabut seluruh token aktif pengguna | **Lulus** |
 
 Ringkasan eksekusi verifikasi: `npm run lint` lulus tanpa galat tipe, `npm run test:api` lulus **17/17** (5 unit test + 12 integration test API terhadap PostgreSQL), dan `npm run build` lulus kompilasi produksi untuk API dan Next.js.
+
+### 11.3 Catatan Eksekusi Terakhir
+
+Verifikasi ulang dilakukan pada **2 Desember 2026**. Suite integrasi menggunakan PostgreSQL 16.6 sementara yang dijalankan oleh `embedded-postgres`; semua data dan berkas uji dibersihkan setelah suite selesai. Ringkasan hasil aktual:
+
+| Perintah | Hasil |
+| --- | --- |
+| `npm run lint` | **Lulus** — typecheck API dan web tanpa galat. |
+| `npm run test:api` | **Lulus, 17/17** — 12 kasus integrasi TC-01 s.d. TC-12 dan 5 unit test. Jalur mencakup sukses, validasi, tanpa token, peran salah, akses data milik pengguna lain, dan data duplikat. |
+| `npm run build` | **Lulus** — build API TypeScript dan Next.js produksi (15 rute). |
+
+Pengujian integrasi memerlukan izin membuka socket `localhost` untuk PostgreSQL lokal. Percobaan di sandbox tidak dapat bind ke socket; suite kemudian dijalankan dengan izin tersebut dan seluruh kasus lulus.
