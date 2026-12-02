@@ -11,3 +11,5 @@ uploads/
 *.log
 .DS_Store
 .pgdata/
+web/next-env.d.ts
+*.tsbuildinfo

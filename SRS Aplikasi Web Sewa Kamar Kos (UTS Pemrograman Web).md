@@ -824,3 +824,41 @@ Akun yang dinonaktifkan ditolak saat login dan refresh, sehingga akses yang ters
 | A06 Vulnerable and Outdated Components | Dependensi npm memiliki celah | `npm audit` di CI, lockfile, pembaruan berkala |
 | A07 Identification and Authentication Failures | Brute force login, pencurian refresh token | Rate limit login, pesan galat generik, rotasi refresh token dengan deteksi pemakaian ulang, masa berlaku access token pendek |
 | A09 Security Logging and Monitoring Failures | Serangan tidak terdeteksi | Log terstruktur untuk login gagal, 403, dan verifikasi pembayaran, tanpa sandi dan data pribadi |
+
+## 11. Ketertelusuran dan Rencana Uji
+
+Bagian ini mendokumentasikan matriks ketertelusuran dari kebutuhan fungsional (FR-01 s.d. FR-08) ke layar antarmuka, endpoint REST API, dan tabel basis data, serta rencana uji API beserta hasil eksekusinya.
+
+### 11.1 Tabel Ketertelusuran (FR → Layar Mockup → Endpoint → Tabel Basis Data)
+
+| ID FR | Layar Mockup / Rute Web | Endpoint REST API (`/api/v1`) | Tabel Basis Data |
+| --- | --- | --- | --- |
+| **FR-01** Registrasi dan Login | **M-01** Login & Registrasi (`/login`, `/register`, `/profile`) | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/me`, `DELETE /auth/me` | `users`, `refresh_tokens` |
+| **FR-02** Kelola Properti dan Kamar | **M-04** Formulir Tambah/Ubah Kamar (`/properties`, `/owner/rooms`, `/owner/rooms/new`, `/owner/rooms/[id]/edit`) | `GET /properties`, `POST /properties`, `PATCH /properties/:id`, `POST /rooms`, `PATCH /rooms/:id`, `DELETE /rooms/:id`, `POST /rooms/:id/photos` | `properties`, `rooms`, `facilities`, `room_facilities` |
+| **FR-03** Pencarian dan Detail Kamar | **M-03** Daftar Kamar (`/rooms`), **M-05** Detail Kamar (`/rooms/[id]`) | `GET /facilities`, `GET /rooms`, `GET /rooms/:id` | `properties`, `rooms`, `facilities`, `room_facilities` |
+| **FR-04** Pengajuan Sewa | **M-05** Detail Kamar (`/rooms/[id]`), Pengajuan (`/rental-requests`), **M-02** Dashboard (`/dashboard`) | `POST /rental-requests`, `GET /rental-requests`, `PATCH /rental-requests/:id/cancel` | `rental_requests`, `rooms`, `users` |
+| **FR-05** Persetujuan Pengajuan | Daftar Pengajuan (`/rental-requests`), **M-02** Dashboard Pemilik (`/dashboard`) | `GET /rental-requests`, `PATCH /rental-requests/:id/decision` | `rental_requests`, `rentals`, `rooms`, `invoices` |
+| **FR-06** Pembuatan Tagihan Bulanan | **M-02** Dashboard (`/dashboard`), Tagihan (`/invoices`, `/invoices/[id]`) | `GET /invoices`, `GET /invoices/:id`, `GET /dashboard` (+ `jobs/billingJob.ts`) | `invoices`, `rentals`, `rental_requests`, `rooms`, `properties` |
+| **FR-07** Unggah dan Verifikasi Bukti Bayar | Detail Tagihan (`/invoices/[id]`) | `POST /invoices/:id/payment-proofs`, `PATCH /payment-proofs/:id/verification`, `GET /payment-proofs/:id/file` | `payment_proofs`, `invoices`, `users` |
+| **FR-08** Manajemen Pengguna | **M-02** Dashboard Admin (`/dashboard`), Manajemen Pengguna (`/admin/users`) | `GET /users`, `POST /users`, `PATCH /users/:id/status`, `GET /dashboard` | `users`, `refresh_tokens` |
+
+### 11.2 Rencana Uji API dan Hasil Eksekusi
+
+Seluruh kasus uji API diotomatisasi pada `api/tests/api.integration.test.ts` (menggunakan Vitest, Supertest, dan PostgreSQL 16.6 dengan migrasi Prisma penuh) dan `api/tests/unit.test.ts`.
+
+| ID Uji | Jalur Uji | FR | Skenario Masukan & Endpoint | Hasil yang Diharapkan | Status Uji |
+| --- | --- | --- | --- | --- | --- |
+| **TC-01** | Sukses | FR-01 | `POST /auth/register` data penyewa valid + `consent: true`, lalu `POST /auth/login` | `201` berperan `TENANT` tanpa `passwordHash`; `200` set cookie `access_token` & `refresh_token` `HttpOnly` | **Lulus** |
+| **TC-02** | Gagal (Duplikat) | FR-01 | `POST /auth/register` dengan email yang sudah terdaftar | `409 Conflict` (`EMAIL_EXISTS`) | **Lulus** |
+| **TC-03** | Gagal (Tanpa Token) | NFR-01 | `GET /dashboard` tanpa cookie `access_token` | `401 Unauthorized` (`UNAUTHORIZED`) | **Lulus** |
+| **TC-04** | Gagal (Validasi) | FR-03 | `GET /rooms?sort=roomNumber` (di luar whitelist) dan `?inject=1` (parameter asing) | `400 Bad Request` (`VALIDATION_ERROR`) | **Lulus** |
+| **TC-05** | Gagal (Peran Salah) | FR-08, FR-02 | Akun `TENANT` memanggil `GET /users` dan `POST /properties` | `403 Forbidden` | **Lulus** |
+| **TC-06** | Sukses + Duplikat | FR-02 | `OWNER` membuat properti & kamar `UJI-01`, lalu mengirim `POST /rooms` nomor sama `UJI-01` | Pertama `201 Created`; duplikat ditolak `409 Conflict` (`DUPLICATE_ROOM_NUMBER`) | **Lulus** |
+| **TC-07** | Gagal (Milik Orang Lain) | FR-02 | `OWNER` lain memanggil `PATCH /properties/:id` dan `PATCH /rooms/:id` milik `OWNER` pertama | `403 Forbidden` (pencegahan IDOR di service) | **Lulus** |
+| **TC-08** | Sukses + Validasi + Duplikat | FR-04 | `TENANT` mengirim tanggal masa lalu (`2020-01-01`), lalu pengajuan valid, lalu pengajuan `PENDING` kedua ke kamar sama | Tanggal lampau `400`; valid `201` (`PENDING`); duplikat `409` (`DUPLICATE_RENTAL_REQUEST`) | **Lulus** |
+| **TC-09** | Sukses + Konflik + IDOR | FR-05, FR-06 | `OWNER` menyetujui pengajuan saat ada pengajuan lain `PENDING`, coba `DELETE /rooms/:id` terisi, jalankan job tagihan ulang, Penyewa 2 akses tagihan Penyewa 1 | Setujui `200`, kamar `OCCUPIED`, pengajuan lain otomatis `REJECTED`; hapus kamar terisi `409`; job idempoten (`0` duplikat); IDOR tagihan `403` | **Lulus** |
+| **TC-10** | Sukses + Validasi Berkas + Lunas + IDOR | FR-07 | Unggah berkas `.pdf` palsu, lalu PDF valid, Penyewa 2 unduh berkas, `OWNER` verifikasi `APPROVE`, lalu unggah ulang ke tagihan lunas | Berkas palsu `400` (magic number); PDF valid `201`; unduh IDOR `403`; verifikasi `200` (`PAID`); unggah ulang tagihan lunas `409` | **Lulus** |
+| **TC-11** | Sukses Admin + Akun Nonaktif | FR-08 | `ADMIN` buat akun `OWNER` (`201`), nonaktifkan via `PATCH /users/:id/status`, lalu akun nonaktif mencoba login | Login akun nonaktif ditolak `403 Forbidden` (`ACCOUNT_INACTIVE`) | **Lulus** |
+| **TC-12** | Keamanan Refresh Token | NFR-01 | Lakukan `POST /auth/refresh`, lalu pakai ulang `refresh_token` lama yang sudah dicabut | Refresh pertama `200`; reuse token lama ditolak `401` (`TOKEN_REUSED`) dan mencabut seluruh token aktif pengguna | **Lulus** |
+
+Ringkasan eksekusi verifikasi: `npm run lint` lulus tanpa galat tipe, `npm run test:api` lulus **17/17** (5 unit test + 12 integration test API terhadap PostgreSQL), dan `npm run build` lulus kompilasi produksi untuk API dan Next.js.

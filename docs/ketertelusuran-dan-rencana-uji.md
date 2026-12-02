@@ -37,3 +37,14 @@ Pengujian dijalankan menggunakan **Vitest + Supertest** terhadap basis data **Po
 | **TC-10** | **Sukses + Validasi Berkas + Konflik Lunas + IDOR** | FR-07 | Penyewa 1 unggah berkas `.pdf` palsu (teks biasa), lalu PDF valid (`%PDF-1.4`), Penyewa 2 coba unduh, Pemilik verifikasi `APPROVE`, lalu Penyewa 1 unggah ulang ke tagihan `PAID` | Berkas palsu ditolak `400` (magic number); PDF valid `201`; unduhan Penyewa 2 ditolak `403`; verifikasi `200` (`PAID`); unggah ulang ke tagihan lunas ditolak `409`. |
 | **TC-11** | **Sukses Admin + Akun Nonaktif** | FR-08 | `ADMIN` membuat akun `OWNER` baru (`201`), menonaktifkannya (`PATCH /users/:id/status` -> `isActive: false`), lalu akun nonaktif mencoba login | Login akun nonaktif ditolak `403 Forbidden` (`ACCOUNT_INACTIVE`). |
 | **TC-12** | **Keamanan Rotasi & Reuse Refresh Token** | NFR-01 | Pengguna melakukan `POST /auth/refresh`, lalu mengirim ulang `refresh_token` lama yang sudah dicabut | Refresh pertama `200`; pemakaian ulang token lama ditolak `401` (`TOKEN_REUSED`) dan seluruh refresh token pengguna dicabut otomatis. |
+
+---
+
+## 3. Hasil Eksekusi Pengujian & Build Aktual
+
+Seluruh pengujian dijalankan menggunakan PostgreSQL 16.6 (`embedded-postgres`) dengan migrasi Prisma (`20261202000000_init`) dan data seed (`api/prisma/seed.ts`):
+
+- **Typecheck (`npm run lint`)**: Lulus (`0` galat pada `@kosku/api` dan `@kosku/web`).
+- **Uji Otomatis API (`npm run test:api`)**: **17/17 Lulus** (`api/tests/unit.test.ts`: 5/5 lulus; `api/tests/api.integration.test.ts`: 12/12 lulus — TC-01 s.d. TC-12).
+- **Build Produksi (`npm run build`)**: Lulus (`tsc` untuk API dan `next build` untuk seluruh 15 rute App Router).
+

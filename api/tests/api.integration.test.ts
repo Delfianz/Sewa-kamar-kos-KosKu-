@@ -29,6 +29,7 @@ describe('KosKu API Integration Tests (SRS Ketertelusuran & Rencana Uji)', () =>
       password: TEST_DB_PASSWORD,
       port: TEST_PORT,
       persistent: false,
+      initdbFlags: ['--encoding=UTF8', '--locale=C'],
       onLog: () => {},
       onError: () => {},
     });
@@ -48,14 +49,18 @@ describe('KosKu API Integration Tests (SRS Ketertelusuran & Rencana Uji)', () =>
 
     // Jalankan migrasi Prisma asli (termasuk CHECK constraint & partial unique index) dan seed
     const apiRoot = path.resolve(__dirname, '..');
-    execSync('npx prisma migrate deploy', {
+    const prismaBin = path.resolve(apiRoot, '../node_modules/.bin/prisma');
+    const tsxBin = path.resolve(apiRoot, '../node_modules/.bin/tsx');
+    const childEnv = { ...process.env, DATABASE_URL: dbUrl, CHECKPOINT_DISABLE: '1' };
+
+    execSync(`"${prismaBin}" migrate deploy`, {
       cwd: apiRoot,
-      env: { ...process.env, DATABASE_URL: dbUrl },
+      env: childEnv,
       stdio: 'pipe',
     });
-    execSync('npx tsx prisma/seed.ts', {
+    execSync(`"${tsxBin}" prisma/seed.ts`, {
       cwd: apiRoot,
-      env: { ...process.env, DATABASE_URL: dbUrl },
+      env: childEnv,
       stdio: 'pipe',
     });
 
