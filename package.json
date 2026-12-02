@@ -1,0 +1,19 @@
+{
+  "name": "kosku-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KosKu - Aplikasi Web Full-Stack Sewa Kamar Kos sesuai SRS ISO/IEC/IEEE 29148",
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=api",
+    "dev:web": "npm run dev --workspace=web",
+    "build": "npm run build --workspace=api && npm run build --workspace=web",
+    "test:api": "npm run test --workspace=api",
+    "lint": "npm run lint --workspace=api && npm run lint --workspace=web",
+    "db:migrate": "npm run db:migrate --workspace=api",
+    "db:seed": "npm run db:seed --workspace=api"
+  }
+}
