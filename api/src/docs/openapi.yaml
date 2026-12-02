@@ -1,0 +1,366 @@
+openapi: 3.1.0
+info:
+  title: KosKu API
+  version: 1.0.0
+  description: REST API KosKu untuk manajemen properti kos, kamar, pengajuan sewa, tagihan bulanan, dan verifikasi bukti pembayaran.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Cek kesehatan layanan API
+      responses:
+        '200':
+          description: Layanan berjalan normal
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Registrasi akun penyewa baru
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, password, consent]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 8, maxLength: 72 }
+                consent: { type: boolean, const: true }
+      responses:
+        '201': { description: Akun penyewa berhasil dibuat }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login dan set cookie httpOnly access_token & refresh_token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: Login berhasil }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotasi refresh token dan penerbitan access token baru
+      responses:
+        '200': { description: Token diperbarui }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Cabut refresh token dan hapus cookie sesi
+      security: [{ cookieAuth: [] }]
+      responses:
+        '204': { description: Logout berhasil }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Ambil profil pengguna yang sedang masuk
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Profil pengguna }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Auth]
+      summary: Ubah nama atau telepon profil sendiri
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Profil diperbarui }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [Auth]
+      summary: Permintaan penghapusan/anonimisasi akun pribadi (UU PDP)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '204': { description: Akun dianonimisasi }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users:
+    get:
+      tags: [Users]
+      summary: Daftar pengguna terpaginasi (Admin)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Daftar pengguna }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      summary: Buat akun pemilik baru (Admin)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201': { description: Pengguna dibuat }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/{id}/status:
+    patch:
+      tags: [Users]
+      summary: Aktifkan atau nonaktifkan akun pengguna (Admin)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Status akun diperbarui }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /properties:
+    get:
+      tags: [Properties]
+      summary: Daftar properti kos (Pemilik melihat miliknya, Admin melihat semua)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Daftar properti }
+    post:
+      tags: [Properties]
+      summary: Tambah properti kos baru (Pemilik)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201': { description: Properti dibuat }
+  /properties/{id}:
+    patch:
+      tags: [Properties]
+      summary: Ubah atau nonaktifkan properti milik sendiri (Pemilik)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Properti diperbarui }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /facilities:
+    get:
+      tags: [Rooms]
+      summary: Daftar fasilitas kamar publik
+      responses:
+        '200': { description: Daftar fasilitas }
+  /rooms:
+    get:
+      tags: [Rooms]
+      summary: Daftar kamar publik dengan pencarian, filter, sorting, dan pagination
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: city, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: type, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: minPrice, in: query, schema: { type: number, minimum: 0 } }
+        - { name: maxPrice, in: query, schema: { type: number, minimum: 0 } }
+        - { name: available, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, enum: [monthlyPrice, '-monthlyPrice', createdAt, '-createdAt'], default: '-createdAt' } }
+      responses:
+        '200':
+          description: Daftar kamar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RoomList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [Rooms]
+      summary: Tambah kamar pada properti milik sendiri (Pemilik)
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201': { description: Kamar dibuat }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /rooms/{id}:
+    get:
+      tags: [Rooms]
+      summary: Detail kamar publik
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Detail kamar }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Rooms]
+      summary: Ubah kamar milik sendiri (Pemilik)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Kamar diperbarui }
+    delete:
+      tags: [Rooms]
+      summary: Hapus kamar yang tidak terisi milik sendiri (Pemilik)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Kamar dihapus }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /rooms/{id}/photos:
+    post:
+      tags: [Rooms]
+      summary: Unggah foto kamar JPG/PNG maksimal 2 MB (Pemilik)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Foto berhasil diunggah }
+  /rental-requests:
+    post:
+      tags: [RentalRequests]
+      summary: Penyewa mengajukan sewa kamar
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateRentalRequest' }
+      responses:
+        '201': { description: Pengajuan dibuat dengan status PENDING }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [RentalRequests]
+      summary: Daftar pengajuan sewa sesuai peran
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Daftar pengajuan sewa }
+  /rental-requests/{id}/cancel:
+    patch:
+      tags: [RentalRequests]
+      summary: Batalkan pengajuan berstatus PENDING milik sendiri (Penyewa)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Pengajuan dibatalkan }
+  /rental-requests/{id}/decision:
+    patch:
+      tags: [RentalRequests]
+      summary: Setujui atau tolak pengajuan sewa kamar milik sendiri (Pemilik)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Keputusan tersimpan }
+  /invoices:
+    get:
+      tags: [Invoices]
+      summary: Daftar tagihan bulanan sesuai peran
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Daftar tagihan }
+  /invoices/{id}:
+    get:
+      tags: [Invoices]
+      summary: Detail tagihan beserta riwayat bukti bayar
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Detail tagihan }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /invoices/{id}/payment-proofs:
+    post:
+      tags: [PaymentProofs]
+      summary: Unggah bukti bayar JPG/PNG/PDF maksimal 5 MB (Penyewa)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Bukti bayar tersimpan }
+  /payment-proofs/{id}/verification:
+    patch:
+      tags: [PaymentProofs]
+      summary: Verifikasi bukti bayar (setujui lunas atau tolak dengan alasan) (Pemilik)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Verifikasi tersimpan }
+  /payment-proofs/{id}/file:
+    get:
+      tags: [PaymentProofs]
+      summary: Unduh berkas bukti bayar secara aman (Penyewa, Pemilik, atau Admin)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Berkas bukti bayar }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Ringkasan statistik sesuai peran pengguna
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Ringkasan dashboard }
+components:
+  securitySchemes:
+    cookieAuth: { type: apiKey, in: cookie, name: access_token }
+  responses:
+    ValidationError: { description: Input tidak valid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: Belum login atau token tidak valid, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Peran atau kepemilikan tidak sesuai, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Data tidak ditemukan, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: Konflik status atau data ganda, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    CreateRentalRequest:
+      type: object
+      required: [roomId, startDate, months]
+      additionalProperties: false
+      properties:
+        roomId: { type: string, format: uuid }
+        startDate: { type: string, format: date }
+        months: { type: integer, minimum: 1, maximum: 12 }
+    Room:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        roomNumber: { type: string }
+        type: { type: string }
+        monthlyPrice: { type: string, description: Nilai desimal dalam Rupiah }
+        status: { type: string, enum: [AVAILABLE, OCCUPIED, MAINTENANCE] }
+        photoPaths: { type: array, items: { type: string } }
+    RoomList:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Room' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    Meta:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: array, items: { type: object } }
